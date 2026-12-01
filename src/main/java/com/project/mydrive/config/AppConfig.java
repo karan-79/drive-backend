@@ -12,6 +12,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.core.checksums.RequestChecksumCalculation;
+import software.amazon.awssdk.core.checksums.ResponseChecksumValidation;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3Configuration;
@@ -47,18 +49,22 @@ public class AppConfig {
 
     @Bean
     public S3Client s3Client(
-            @Value("${garage.endpoint:http://localhost:3900}") String garageEndpoint,
-            @Value("${garage.access-key}") String accessKey,
-            @Value("${garage.secret-key}") String secretKey,
-            @Value("${garage.region:garage}") String region
+            @Value("${s3.endpoint}") String endpoint,
+            @Value("${s3.access-key}") String accessKey,
+            @Value("${s3.secret-key}") String secretKey,
+            @Value("${s3.region}") String region
     ) {
 
         return S3Client.builder()
-                .endpointOverride(URI.create(garageEndpoint))
+                .endpointOverride(URI.create(endpoint))
                 .region(Region.of(region))
                 .credentialsProvider(StaticCredentialsProvider.create(
                         AwsBasicCredentials.create(accessKey, secretKey)
                 ))
+                // Only send/check checksums when the operation requires them. The SDK default
+                // (WHEN_SUPPORTED) adds streamed trailing checksums, which R2 rejects.
+                .requestChecksumCalculation(RequestChecksumCalculation.WHEN_REQUIRED)
+                .responseChecksumValidation(ResponseChecksumValidation.WHEN_REQUIRED)
                 .serviceConfiguration(S3Configuration.builder()
                         .pathStyleAccessEnabled(true)
                         .chunkedEncodingEnabled(false)
@@ -67,7 +73,7 @@ public class AppConfig {
     }
 
     @Bean
-    public DocumentClient documentClient(@Value("${garage.bucket.name}") String bucketName, S3Client client) {
+    public DocumentClient documentClient(@Value("${s3.bucket}") String bucketName, S3Client client) {
         return new S3DocumentClient(client, bucketName);
     }
 }
